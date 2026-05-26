@@ -72,14 +72,6 @@ export function isAutumnCheckEnabled(orgId?: string): boolean {
   return orgBucket(orgId) < percent;
 }
 
-/**
- * When true, Autumn check results are logged but never used to gate requests.
- * The legacy credit system remains authoritative.
- */
-export function isAutumnCheckDryRun(): boolean {
-  return config.AUTUMN_CHECK_DRY_RUN === "true";
-}
-
 export function isAutumnRequestTrackEnabled(orgId?: string): boolean {
   if (orgId && AUTUMN_BYPASS_ORG_IDS.has(orgId)) return true;
   if (config.AUTUMN_REQUEST_TRACK_EXPERIMENT !== "true") return false;
@@ -391,7 +383,10 @@ export class AutumnService {
     teamId,
     value,
     properties,
-  }: TrackCreditsParams): Promise<boolean | null> {
+  }: TrackCreditsParams): Promise<{
+    allowed: boolean;
+    remaining: number;
+  } | null> {
     if (!autumnClient || this.isPreviewTeam(teamId)) {
       return null;
     }
@@ -400,7 +395,7 @@ export class AutumnService {
       if (!isAutumnCheckEnabled(orgId)) return null;
 
       const customerId = await this.ensureTrackingContext(teamId);
-      const { allowed } = await autumnClient.check({
+      const { allowed, balance } = await autumnClient.check({
         customerId,
         entityId: teamId,
         featureId: CREDITS_FEATURE_ID,
@@ -408,14 +403,17 @@ export class AutumnService {
         properties,
       });
 
+      const remaining = balance?.remaining ?? 0;
+
       logger.debug("Autumn checkCredits completed", {
         customerId,
         entityId: teamId,
         featureId: CREDITS_FEATURE_ID,
         value,
         allowed,
+        remaining,
       });
-      return allowed;
+      return { allowed, remaining };
     } catch (error) {
       logger.error(
         "Autumn checkCredits failed — billing API may be unavailable, falling back",

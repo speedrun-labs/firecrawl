@@ -27,7 +27,6 @@ import { supabase_service } from "../services/supabase";
 import {
   autumnService,
   isAutumnCheckEnabled,
-  isAutumnCheckDryRun,
 } from "../services/autumn/autumn.service";
 
 export function checkCreditsMiddleware(
@@ -131,7 +130,7 @@ export function checkCreditsMiddleware(
         source: "checkCreditsMiddleware",
         path: req.path,
       };
-      const [legacyCheck, autumnAllowed] = await Promise.all([
+      const [legacyCheck, autumnResult] = await Promise.all([
         checkTeamCredits(req.acuc ?? null, req.auth.team_id, requestedCredits),
         useAutumnCheck
           ? autumnService.checkCredits({
@@ -143,30 +142,9 @@ export function checkCreditsMiddleware(
       ]);
       let { success, remainingCredits, chunk } = legacyCheck;
 
-      if (autumnAllowed !== null) {
-        const dryRun = isAutumnCheckDryRun();
-        if (autumnAllowed !== legacyCheck.success) {
-          logger.warn("Autumn check result diverged from legacy credit gate", {
-            teamId: req.auth.team_id,
-            path: req.path,
-            requestedCredits,
-            autumnAllowed,
-            legacyAllowed: legacyCheck.success,
-            dryRun,
-          });
-        }
-        if (dryRun) {
-          logger.info("Autumn check dry-run result (not enforced)", {
-            teamId: req.auth.team_id,
-            path: req.path,
-            requestedCredits,
-            autumnAllowed,
-            legacyAllowed: legacyCheck.success,
-          });
-        } else {
-          success = autumnAllowed;
-        }
-        remainingCredits = legacyCheck.remainingCredits;
+      if (autumnResult !== null) {
+        success = autumnResult.allowed;
+        remainingCredits = autumnResult.remaining;
       }
 
       if (chunk) {
@@ -175,7 +153,7 @@ export function checkCreditsMiddleware(
       req.account = { remainingCredits };
       if (!success) {
         if (
-          !minimum &&
+          !_minimum &&
           req.body &&
           (req.body as any).limit !== undefined &&
           remainingCredits > 0
@@ -296,7 +274,10 @@ export function blocklistMiddleware(
 ) {
   if (
     typeof req.body.url === "string" &&
-    isUrlBlocked(req.body.url, req.acuc?.flags ?? null)
+    isUrlBlocked(req.body.url, req.acuc?.flags ?? null, {
+      team_id: req.acuc?.team_id ?? null,
+      origin: typeof req.body.origin === "string" ? req.body.origin : null,
+    })
   ) {
     if (!res.headersSent) {
       return res.status(403).json({

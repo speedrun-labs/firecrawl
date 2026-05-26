@@ -112,6 +112,7 @@ services:
       NUQ_RABBITMQ_URL: amqp://rabbitmq:5672
       NUQ_WORKER_COUNT: ${NUQ_WORKER_COUNT:-5}
       NODE_OPTIONS: "--max-old-space-size=4096"
+      HARNESS_STARTUP_TIMEOUT_MS: ${HARNESS_STARTUP_TIMEOUT_MS:-60000}
       ENV: local
     depends_on:
       redis:
