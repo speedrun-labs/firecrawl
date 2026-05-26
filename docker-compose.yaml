@@ -58,6 +58,41 @@ x-common-env: &common-env
   SEARXNG_CATEGORIES: ${SEARXNG_CATEGORIES}
 
 services:
+  # HTTP->SOCKS5 bridge so the API/Playwright can egress via an authenticated
+  # SOCKS5 proxy (Chromium/undici can't do SOCKS auth directly). The upstream
+  # (incl. credentials) is supplied via ${GOST_UPSTREAM} in .env — never hardcode
+  # it here. Point PROXY_SERVER at http://gost:18080 to route scrapes through it.
+  gost:
+    image: ginuerzh/gost
+    restart: unless-stopped
+    command: ["-L", "http://:18080", "-F", "${GOST_UPSTREAM}"]
+    networks:
+      - backend
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Cloudflare-challenge bypass (sarperavci/CloudflareBypassForScraping). Solves
+  # Turnstile in a headed Xvfb browser and mirrors requests through the solved,
+  # TLS-matched session — the way to scrape Cloudflare-managed sites (e.g.
+  # PropertyGuru) that a cookie injected into firecrawl's undici fetch can't,
+  # because cf_clearance is bound to the solver's TLS fingerprint.
+  # Usage: GET http://cf-bypass:8000/<path>  -H 'x-hostname: <site>'  -H 'x-proxy: http://gost:18080'
+  cf-bypass:
+    image: ghcr.io/sarperavci/cloudflarebypassforscraping:latest
+    restart: unless-stopped
+    networks:
+      - backend
+    ports:
+      - "127.0.0.1:8000:8000"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
   playwright-service:
     # NOTE: If you don't want to build the service locally,
     # comment out the build: statement and uncomment the image: statement
