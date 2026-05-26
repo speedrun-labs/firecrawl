@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.6
 
 # --- Build stage ---
-FROM node:20-alpine AS build
+FROM node:22-alpine AS build
 WORKDIR /app
 
 # Build-time API config (baked into the bundle)
