@@ -59,27 +59,33 @@ x-common-env: &common-env
 
 services:
   # HTTP->SOCKS5 bridge so the API/Playwright can egress via an authenticated
-  # SOCKS5 proxy (Chromium/undici can't do SOCKS auth directly). The upstream
-  # (incl. credentials) is supplied via ${GOST_UPSTREAM} in .env — never hardcode
-  # it here. Point PROXY_SERVER at http://gost:18080 to route scrapes through it.
-  gost:
-    image: ginuerzh/gost
-    restart: unless-stopped
-    command: ["-L", "http://:18080", "-F", "${GOST_UPSTREAM}"]
-    networks:
-      - backend
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
+  # SOCKS5 proxy (Chromium/undici can't do SOCKS auth directly).
+  #
+  # DISABLED: cf-bypass solves PropertyGuru fine from this VM's own IP, so the
+  # VPN isn't needed for the bypass itself. Re-enable (uncomment + set
+  # GOST_UPSTREAM and PROXY_SERVER=http://gost:18080 in .env, then pass
+  # `x-proxy: http://gost:18080` to cf-bypass) only if heavy sweeps get
+  # rate-limited from a single IP and you need egress rotation.
+  #
+  # gost:
+  #   image: ginuerzh/gost
+  #   restart: unless-stopped
+  #   command: ["-L", "http://:18080", "-F", "${GOST_UPSTREAM}"]
+  #   networks:
+  #     - backend
+  #   logging:
+  #     driver: "json-file"
+  #     options:
+  #       max-size: "10m"
+  #       max-file: "3"
 
   # Cloudflare-challenge bypass (sarperavci/CloudflareBypassForScraping). Solves
   # Turnstile in a headed Xvfb browser and mirrors requests through the solved,
   # TLS-matched session — the way to scrape Cloudflare-managed sites (e.g.
   # PropertyGuru) that a cookie injected into firecrawl's undici fetch can't,
   # because cf_clearance is bound to the solver's TLS fingerprint.
-  # Usage: GET http://cf-bypass:8000/<path>  -H 'x-hostname: <site>'  -H 'x-proxy: http://gost:18080'
+  # Usage: GET http://cf-bypass:8000/<path>  -H 'x-hostname: <site>'
+  #        (add  -H 'x-proxy: http://gost:18080'  only if the gost service is re-enabled)
   cf-bypass:
     image: ghcr.io/sarperavci/cloudflarebypassforscraping:latest
     restart: unless-stopped
